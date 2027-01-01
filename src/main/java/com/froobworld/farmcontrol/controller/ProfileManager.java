@@ -38,6 +38,12 @@ public class ProfileManager {
             TRIM_SPARSE_ANIMAL_FARMS_PROFILE,
             TRIM_VILLAGER_CHUNKS_PROFILE
     );
+    // Misspelled profile names found in existing configs, mapped to the profiles they meant.
+    private static final Map<String, String> LEGACY_PROFILE_ALIASES = Map.of(
+            "soft-nerf-animal1-farms", "soft-nerf-animal-farms",
+            "soft-nerf-animal11-farms", "soft-nerf-animal-farms",
+            "trim-villager-chunks1", "trim-villager-chunks"
+    );
 
     private final FarmControl farmControl;
     private final Map<String, ActionProfile> actionProfileMap = new HashMap<>();
@@ -121,7 +127,12 @@ public class ProfileManager {
     }
 
     public static boolean isHardcodedLimitProfile(String profileName) {
-        return profileName != null && RESERVED_LIMIT_PROFILES.contains(profileName.toLowerCase(Locale.ROOT));
+        return profileName != null && RESERVED_LIMIT_PROFILES.contains(normalizeProfileName(profileName));
+    }
+
+    static String normalizeProfileName(String profileName) {
+        String name = profileName.toLowerCase(Locale.ROOT);
+        return LEGACY_PROFILE_ALIASES.getOrDefault(name, name);
     }
 
     /**
@@ -173,10 +184,19 @@ public class ProfileManager {
             for (String mode : List.of("proactive", "reactive")) {
                 String path = worldName + ".profiles." + mode;
                 List<String> configuredProfiles = new ArrayList<>(worldSettings.getStringList(path));
+                List<String> originalProfiles = new ArrayList<>(configuredProfiles);
+                for (int index = 0; index < configuredProfiles.size(); index++) {
+                    String original = configuredProfiles.get(index);
+                    if (LEGACY_PROFILE_ALIASES.containsKey(original.toLowerCase(Locale.ROOT))) {
+                        configuredProfiles.set(index, normalizeProfileName(original));
+                        removed++;
+                    }
+                }
+
                 int previousSize = configuredProfiles.size();
                 configuredProfiles.removeIf(ProfileManager::isHardcodedLimitProfile);
                 int removedFromList = previousSize - configuredProfiles.size();
-                if (removedFromList > 0) {
+                if (!configuredProfiles.equals(originalProfiles)) {
                     worldSettings.set(path, configuredProfiles);
                     removed += removedFromList;
                 }
