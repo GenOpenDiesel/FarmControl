@@ -62,19 +62,31 @@ public class FarmController {
     public void addWorld(World world) {
         Map<Trigger, Set<ActionProfile>> triggerProfileMap = worldTriggerProfilesMap.computeIfAbsent(world, w -> new HashMap<>());
         Trigger proactiveTrigger = farmControl.getTriggerManager().getTrigger("proactive");
+        Set<ActionProfile> proactiveProfiles = triggerProfileMap.computeIfAbsent(proactiveTrigger, trigger -> new HashSet<>());
+        proactiveProfiles.add(farmControl.getProfileManager().getActionProfile(ProfileManager.PASSIVE_MOB_LIMIT_PROFILE));
+        proactiveProfiles.add(farmControl.getProfileManager().getActionProfile(ProfileManager.HOSTILE_MOB_LIMIT_PROFILE));
+        proactiveProfiles.add(farmControl.getProfileManager().getActionProfile(ProfileManager.VILLAGER_LIMIT_PROFILE));
         for (String profileName : farmControl.getFcConfig().worldSettings.of(world).profiles.proactive.get()) {
+            if (ProfileManager.isHardcodedLimitProfile(profileName)) {
+                continue;
+            }
+
             ActionProfile actionProfile = farmControl.getProfileManager().getActionProfile(profileName.toLowerCase());
             if (actionProfile == null) {
                 farmControl.getLogger().warning("Unknown profile for world '" + world.getName() + "': '" + profileName.toLowerCase() + "'");
                 continue;
             }
 
-            triggerProfileMap.computeIfAbsent(proactiveTrigger, trigger -> new HashSet<>()).add(actionProfile);
+            proactiveProfiles.add(actionProfile);
         }
 
         if (farmControl.getHookManager().getMsptTracker() != null) {
             Trigger reactiveTrigger = farmControl.getTriggerManager().getTrigger("reactive");
             for (String profileName : farmControl.getFcConfig().worldSettings.of(world).profiles.reactive.get()) {
+                if (ProfileManager.isHardcodedLimitProfile(profileName)) {
+                    continue;
+                }
+
                 ActionProfile actionProfile = farmControl.getProfileManager().getActionProfile(profileName.toLowerCase());
                 if (actionProfile == null) {
                     farmControl.getLogger().warning("Unknown profile for world '" + world.getName() + "': '" + profileName.toLowerCase() + "'");

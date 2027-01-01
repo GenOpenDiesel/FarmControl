@@ -4,6 +4,9 @@ import com.froobworld.farmcontrol.command.FarmControlCommand;
 import com.froobworld.farmcontrol.config.FcConfig;
 import com.froobworld.farmcontrol.controller.*;
 import com.froobworld.farmcontrol.controller.action.RemoveRandomMovementAction;
+import com.froobworld.farmcontrol.debug.DeathWatchListener;
+import com.froobworld.farmcontrol.debug.EntityRemoveListener;
+import com.froobworld.farmcontrol.debug.MobRemovalLogger;
 import com.froobworld.farmcontrol.message.MessageManager;
 import com.froobworld.farmcontrol.metrics.FcMetrics;
 import org.bukkit.Bukkit;
@@ -21,8 +24,13 @@ public class FarmControl extends JavaPlugin {
     private ExclusionManager exclusionManager;
     private FarmController farmController;
     private MessageManager messageManager;
+    private MobRemovalLogger mobRemovalLogger;
+    private DeathWatchListener deathWatchListener;
+    private EntityRemoveListener entityRemoveListener;
+    private SkyblockIronGolemKillListener skyblockIronGolemKillListener;
 
     public void onEnable() {
+        ProfileManager.purgeConfiguredLimitProfiles(this);
         this.fcConfig = new FcConfig(this);
         try {
             fcConfig.load();
@@ -32,6 +40,11 @@ public class FarmControl extends JavaPlugin {
 
         hookManager = new HookManager(this);
         hookManager.load();
+        mobRemovalLogger = new MobRemovalLogger(this);
+        mobRemovalLogger.reload();
+        registerDeathWatch();
+        skyblockIronGolemKillListener = new SkyblockIronGolemKillListener(this, mobRemovalLogger);
+        skyblockIronGolemKillListener.register();
         actionManager = new ActionManager();
         actionManager.addDefaults(this);
         triggerManager = new TriggerManager();
@@ -68,7 +81,10 @@ public class FarmControl extends JavaPlugin {
     }
 
     public void reload() throws Exception {
+        ProfileManager.purgeConfiguredLimitProfiles(this);
         fcConfig.load();
+        mobRemovalLogger.reload();
+        skyblockIronGolemKillListener.reload();
         hookManager.reload();
         farmController.unRegister();
         profileManager.reload();
@@ -78,12 +94,20 @@ public class FarmControl extends JavaPlugin {
     }
 
     public void onDisable() {
+        if (skyblockIronGolemKillListener != null) {
+            skyblockIronGolemKillListener.unregister();
+            skyblockIronGolemKillListener = null;
+        }
+        unregisterDeathWatch();
         if (farmController != null) {
             farmController.unRegister();
             farmController.unload();
         }
 
         RemoveRandomMovementAction.cleanUp(this);
+        if (mobRemovalLogger != null) {
+            mobRemovalLogger.shutdown();
+        }
     }
 
     public FcConfig getFcConfig() {
@@ -116,6 +140,37 @@ public class FarmControl extends JavaPlugin {
 
     public MessageManager getMessageManager() {
         return messageManager;
+    }
+
+    public MobRemovalLogger getMobRemovalLogger() {
+        return mobRemovalLogger;
+    }
+
+    /**
+     * Registers the death watch listeners, warning once if the server is too old for removal tracking.
+     */
+    private void registerDeathWatch() {
+        deathWatchListener = new DeathWatchListener(this, mobRemovalLogger);
+        deathWatchListener.register();
+
+        if (EntityRemoveListener.isSupported()) {
+            entityRemoveListener = new EntityRemoveListener(this, mobRemovalLogger, deathWatchListener);
+            entityRemoveListener.register();
+        } else if (mobRemovalLogger.isDeathWatchEnabled() && mobRemovalLogger.isLogRemovals()) {
+            getLogger().warning("This server does not provide EntityRemoveEvent, so the death watch cannot log mobs that vanish without dying.");
+        }
+    }
+
+    private void unregisterDeathWatch() {
+        if (deathWatchListener != null) {
+            deathWatchListener.unregister();
+            deathWatchListener = null;
+        }
+
+        if (entityRemoveListener != null) {
+            entityRemoveListener.unregister();
+            entityRemoveListener = null;
+        }
     }
 
     public void registerCommands() {

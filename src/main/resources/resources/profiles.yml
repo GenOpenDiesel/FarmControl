@@ -1,28 +1,6 @@
 # Please visit https://github.com/froobynooby/FarmControl/wiki/Profiles for help with making profiles.
 
 profiles:
-  # No more than 20 mobs (villagers excluded) per chunk - the excess is killed, youngest first
-  limit-mobs-per-chunk:
-    group:
-      types:
-        - "category:mob"
-      exclude-types:
-        - "villager"
-      count: 21
-      distance: same-chunk
-    actions:
-      - kill
-
-  # No more than 17 villagers per chunk - the excess is killed, youngest first
-  limit-villagers-per-chunk:
-    group:
-      types:
-        - "villager"
-      count: 18
-      distance: same-chunk
-    actions:
-      - kill
-
   # Remove random movements and disable collisions of mobs in animal farms
   soft-nerf-animal-farms:
     group:
@@ -76,35 +54,4 @@ profiles:
       distance: 10
     actions:
       - disable-breeding
-
-  # No more than 20 animals (all of the same type) within close proximity
-  trim-animal-farms:
-    group:
-      types:
-        - "category:animal"
-      count: 21
-      distance: 5
-      pure: true
-    actions:
-      - kill
-
-  # No more than 50 animals (all of the same type) sparsely placed (within 160 blocks of each other)
-  trim-sparse-animal-farms:
-    group:
-      types:
-        - "category:animal"
-      count: 51
-      distance: 160
-      pure: true
-    actions:
-      - kill
-
-  # No more than 10 villagers per chunk
-  trim-villager-chunks:
-    group:
-      types:
-        - "villager"
-      count: 11
-      distance: same-chunk
-    actions:
-      - kill
+# Entity-removal limits are intentionally defined only in Java code.
