@@ -2,6 +2,9 @@ name: Build FarmControl
 
 on: [push, pull_request]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,3 +30,21 @@ jobs:
         with:
           path: build/libs/*.jar
           name: FarmControl
+
+      # Kazdy push na master to osobne wydanie z kolejnym numerem kompilacji.
+      - name: Wydanie z numerem kompilacji
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NR: ${{ github.run_number }}
+        run: |
+          mapfile -t JARY < <(find . -type f -name '*.jar' \( -path '*/target/*' -o -path '*/build/libs/*' \) ! -path '*/classes/*' ! -name 'original-*' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-folia.jar' | sort)
+          mapfile -t FOLIA < <(find . -type f -name '*-folia.jar' \( -path '*/target/*' -o -path '*/build/libs/*' \) ! -name 'original-*' | sort)
+          if [ "${#JARY[@]}" -eq 0 ]; then echo "Brak jara do wydania" >&2; exit 1; fi
+          WERSJA="$(./gradlew -q properties --no-daemon | sed -n 's/^version: //p' | head -n 1)"
+          case "$WERSJA" in ''|unspecified) TAG="build-$NR" ;; *) TAG="v$WERSJA-build.$NR" ;; esac
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG juz istnieje"; exit 0; fi
+          printf 'Build #%s z commita %s\n\n%s\n' "$NR" "$GITHUB_SHA" "$(git log -1 --format=%B | grep -vi '^Co-Authored-By:')" > "$RUNNER_TEMP/opis.md"
+          gh release create "$TAG" "${JARY[@]}" --target "$GITHUB_SHA" --title "FarmControl ${WERSJA:-} (build #$NR)" --notes-file "$RUNNER_TEMP/opis.md" --latest
+          if [ "${#FOLIA[@]}" -gt 0 ]; then gh release create "$TAG-folia" "${FOLIA[@]}" --target "$GITHUB_SHA" --title "FarmControl ${WERSJA:-} (build #$NR, Folia)" --notes-file "$RUNNER_TEMP/opis.md" --latest=false; fi
